@@ -996,10 +996,11 @@ func (s *State) enterInsertAt(doc *widgets.TextDocument, at int, appendMode bool
 	sn := s.snapshot(doc)
 	at = min(max(0, at), sn.len())
 	p := sn.pos(at)
-	s.insertStart = p
+	s.insertFrom = s.Sel.From()
 	s.insertAppend = appendMode
 	s.insertPending = ""
 	s.insertLinewise = false
+	s.insertNavigated = false
 	s.Sel = Selection{Anchor: p, Head: p}
 	doc.SetSelection(p.lp(), p.lp())
 	s.Mode = ModeInsert
@@ -1007,23 +1008,43 @@ func (s *State) enterInsertAt(doc *widgets.TextDocument, at int, appendMode bool
 	s.hasGoal = false
 }
 
+// leaveInsert returns to normal mode at the current caret. Append mode keeps
+// the original selection plus the typed text selected, like Helix, unless the
+// caret was moved first.
 func (s *State) leaveInsert(doc *widgets.TextDocument) {
 	sn := s.snapshot(doc)
 	_, cursor := doc.Selection()
 	at := sn.flat(fromLinePos(cursor))
-	target := sn.flat(s.insertStart)
-	if s.insertLinewise {
+	target := at
+	keepAppendRange := false
+	switch {
+	case s.insertNavigated:
+		// Arrows, Home/End, paging or the mouse moved the insertion point;
+		// exit on the character at the current caret.
+	case s.insertLinewise:
 		target = sn.lineEndFlat(sn.lineOf(at))
-	} else if s.insertAppend {
-		target = at - 1
+	case s.insertAppend:
+		// Appending keeps the original selection and the newly typed text
+		// selected, exactly like Helix's append mode.
+		keepAppendRange = true
 	}
 	if s.insertPending != "" {
 		s.lastInsert = s.insertPending
 		s.lastInsertKind = s.insertKind
 	}
 	s.insertPending = ""
+	s.insertNavigated = false
 	s.Mode = ModeNormal
-	s.Sel = sn.pointSel(min(max(0, target), sn.len()))
+	if keepAppendRange {
+		head := sn.pos(min(max(0, at), sn.len()))
+		if head.Before(s.insertFrom) {
+			s.Sel = sn.pointSel(min(max(0, target), sn.len()))
+		} else {
+			s.Sel = Selection{Anchor: s.insertFrom, Head: head}
+		}
+	} else {
+		s.Sel = sn.pointSel(min(max(0, target), sn.len()))
+	}
 	doc.SetSelection(s.Sel.Anchor.lp(), s.Sel.Head.lp())
 }
 

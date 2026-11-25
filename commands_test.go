@@ -95,7 +95,7 @@ func TestMultiLineSelectionAndDelete(t *testing.T) {
 	}
 }
 
-func TestInsertEscapeLeavesCursorOnFirstTypedChar(t *testing.T) {
+func TestInsertEscapeLeavesCursorAtInsertionPoint(t *testing.T) {
 	doc, st := testState("abc")
 	st.Sel = Selection{Anchor: Position{}, Head: Position{Rune: 1}}
 	press(st, doc, "i")
@@ -110,8 +110,8 @@ func TestInsertEscapeLeavesCursorOnFirstTypedChar(t *testing.T) {
 	if st.Mode != ModeNormal {
 		t.Fatal("not back in normal mode")
 	}
-	if got := selected(doc, st); got != "X" {
-		t.Fatalf("selection after escape = %q, want X", got)
+	if got := selected(doc, st); got != "a" {
+		t.Fatalf("selection after escape = %q, want a", got)
 	}
 	press(st, doc, "u")
 	if got := doc.Text(); got != "abc" {

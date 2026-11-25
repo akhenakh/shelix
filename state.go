@@ -220,15 +220,16 @@ type State struct {
 	pendRune   rune
 	pendFrom   rune
 
-	lastFind       rune
-	lastFindCmd    Command
-	lastInsert     string
-	insertStart    Position
-	insertAppend   bool
-	insertLinewise bool
-	insertKind     Command
-	lastInsertKind Command
-	insertPending  string
+	lastFind        rune
+	lastFindCmd     Command
+	lastInsert      string
+	insertFrom      Position
+	insertAppend    bool
+	insertLinewise  bool
+	insertKind      Command
+	lastInsertKind  Command
+	insertPending   string
+	insertNavigated bool
 
 	goalCol int
 	hasGoal bool

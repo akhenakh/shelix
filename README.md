@@ -86,7 +86,10 @@ each frame. Multi-character selections become painted ranges; a one-character
 Helix block cursor becomes a zero-width Shirei caret at the block position, so
 moving onto a newline does not paint a selection block or leave the caret on
 the following line. Insert mode also uses a real Shirei caret so the stock
-editor can handle typing and IME.
+editor can handle typing and IME. Leaving insert mode uses the current caret,
+so arrow, Home/End, paging and mouse movement are preserved. An append (`a`,
+`A`) that was not navigated leaves the original selection plus the typed text
+selected, matching Helix.
 
 ### Multiple cursors
 

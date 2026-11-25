@@ -59,6 +59,9 @@ func TextEditorExt(doc *widgets.TextDocument, cfg Config) (out widgets.TextEdito
 			OnPointer: func(pos widgets.LinePos) bool {
 				if GetFrameInput().Mouse.Has(MouseClick) || GetFrameInput().Mouse.Has(MouseRelease) || IsActive() {
 					st.mouseSelecting = true
+					if st.Mode == ModeInsert {
+						st.insertNavigated = true
+					}
 				}
 				if cfg.Pointer != nil {
 					return cfg.Pointer(pos)
@@ -154,6 +157,10 @@ func (s *State) handleFrameInput(doc *widgets.TextDocument) {
 			input.Key = 0
 			input.Text = ""
 			return
+		}
+		switch input.Key {
+		case KeyLeft, KeyRight, KeyUp, KeyDown, KeyHome, KeyEnd, KeyPageUp, KeyPageDown:
+			s.insertNavigated = true
 		}
 		switch {
 		case input.Key == KeyEscape:

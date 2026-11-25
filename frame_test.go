@@ -57,8 +57,8 @@ func TestTextEditorDrivesKeys(t *testing.T) {
 	if state.Mode != ModeNormal {
 		t.Fatalf("mode after escape = %v", state.Mode)
 	}
-	if got := state.SelectedText(&doc); got != "X" {
-		t.Fatalf("selection after escape = %q, want X", got)
+	if got := state.SelectedText(&doc); got != "f" {
+		t.Fatalf("selection after escape = %q, want f", got)
 	}
 
 	driveFrame(&doc, KeyU, "u", 0)
@@ -468,5 +468,100 @@ func TestStateOfAdoptsDocumentSelection(t *testing.T) {
 	st := StateOf(&doc)
 	if got, want := st.Sel, (Selection{Anchor: Position{Line: 1, Rune: 1}, Head: Position{Line: 1, Rune: 2}}); got != want {
 		t.Fatalf("initial selection = %+v, want %+v", got, want)
+	}
+}
+
+func TestInsertNavigationOverridesExitPosition(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("abcdef\nghijkl\n")
+	cfg := DefaultConfig()
+	st := StateOf(&doc)
+	st.Reset()
+	st.SetSelection(Position{}, Position{Rune: 1})
+	ResetInputSession()
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, KeyI, "i", 0)
+	driveFrameExt(&doc, cfg, KeyDown, "", 0)
+	driveFrameExt(&doc, cfg, KeyEscape, "", 0)
+
+	if cursor := st.Cursor(&doc); cursor != (Position{Line: 1, Rune: 0}) {
+		t.Fatalf("exit cursor = %+v, want 1:0", cursor)
+	}
+	if got := st.SelectedText(&doc); got != "g" {
+		t.Fatalf("exit selection = %q, want g", got)
+	}
+}
+
+func TestAppendNavigationOverridesExitPosition(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("abcdef\nghijkl\n")
+	cfg := DefaultConfig()
+	st := StateOf(&doc)
+	st.Reset()
+	st.SetSelection(Position{}, Position{Rune: 1})
+	ResetInputSession()
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, KeyA, "a", 0)
+	driveFrameExt(&doc, cfg, KeyDown, "", 0)
+	driveFrameExt(&doc, cfg, KeyEscape, "", 0)
+
+	if cursor := st.Cursor(&doc); cursor != (Position{Line: 1, Rune: 1}) {
+		t.Fatalf("append exit cursor = %+v, want 1:1", cursor)
+	}
+	if got := st.SelectedText(&doc); got != "h" {
+		t.Fatalf("append exit selection = %q, want h", got)
+	}
+}
+
+func TestInsertTypingThenArrowExitsAtMovedCaret(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("abcdef\n")
+	cfg := DefaultConfig()
+	st := StateOf(&doc)
+	st.Reset()
+	st.SetSelection(Position{}, Position{Rune: 1})
+	ResetInputSession()
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, KeyI, "i", 0)
+	driveFrameExt(&doc, cfg, KeyX, "X", 0)
+	driveFrameExt(&doc, cfg, KeyRight, "", 0)
+	driveFrameExt(&doc, cfg, KeyEscape, "", 0)
+
+	if got := doc.Text(); got != "Xabcdef\n" {
+		t.Fatalf("text = %q", got)
+	}
+	if cursor := st.Cursor(&doc); cursor != (Position{Line: 0, Rune: 2}) {
+		t.Fatalf("exit cursor = %+v, want 0:2", cursor)
+	}
+	if got := st.SelectedText(&doc); got != "b" {
+		t.Fatalf("exit selection = %q, want b", got)
+	}
+}
+
+func TestAppendTypingWithoutNavigationKeepsSelection(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("abcdef\n")
+	cfg := DefaultConfig()
+	st := StateOf(&doc)
+	st.Reset()
+	st.SetSelection(Position{}, Position{Rune: 1})
+	ResetInputSession()
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, KeyA, "a", 0)
+	driveFrameExt(&doc, cfg, KeyX, "X", 0)
+	driveFrameExt(&doc, cfg, KeyEscape, "", 0)
+
+	if got := doc.Text(); got != "aXbcdef\n" {
+		t.Fatalf("text = %q", got)
+	}
+	if got := st.SelectedText(&doc); got != "aX" {
+		t.Fatalf("append exit selection = %q, want aX", got)
+	}
+	if cursor := st.Cursor(&doc); cursor != (Position{Line: 0, Rune: 1}) {
+		t.Fatalf("append exit cursor = %+v, want 0:1", cursor)
 	}
 }
