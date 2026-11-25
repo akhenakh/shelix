@@ -149,6 +149,13 @@ st.BindFunc(shelix.ModeNormal, "C-g", func(st *shelix.State, doc *widgets.TextDo
 with `Bind`. `shelix.Forget(&document)` releases the state when a document is
 discarded.
 
+Engine edits are included in the returned `TextEditorState.Changed`, so
+derived data and file watchers see normal/select-mode changes. If the
+application edits the document outside shelix (code actions, inserted
+snippets), call `StateOf(&document).SyncSelection(&document)` afterwards.
+`State.Cursor(&document)` returns the block-cursor position for status bars and
+editor APIs.
+
 Default mode tables are copied per editor; changing one editor's bindings does
 not affect another. A binding is one stroke: multi-key commands are expressed
 in their prefix mode, for example `st.Bind(shelix.ModeGoto, "x", cmd)`. Keys are

@@ -699,3 +699,20 @@ func TestDisplaySelectionCollapsesOneChar(t *testing.T) {
 		t.Fatalf("multi display = %+v..%+v", a, h)
 	}
 }
+
+func TestSelectedTextLeavesDocumentSelection(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("one two\n")
+	doc.SetSelection(widgets.LinePos{Line: 0, Rune: 0}, widgets.LinePos{Line: 0, Rune: 0})
+	st := &State{Sel: Selection{
+		Anchor: Position{Line: 0, Rune: 0},
+		Head:   Position{Line: 0, Rune: 4},
+	}}
+	if got := st.SelectedText(&doc); got != "one " {
+		t.Fatalf("SelectedText = %q", got)
+	}
+	a, h := doc.Selection()
+	if a != (widgets.LinePos{Line: 0, Rune: 0}) || h != a {
+		t.Fatalf("document selection changed to %+v..%+v", a, h)
+	}
+}

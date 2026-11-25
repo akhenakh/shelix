@@ -97,7 +97,7 @@ func TestTextEditorRendersHeadless(t *testing.T) {
 	}
 }
 
-func driveFrameExt(doc *widgets.TextDocument, cfg Config, key KeyCode, text string, mods Modifiers) {
+func driveFrameExt(doc *widgets.TextDocument, cfg Config, key KeyCode, text string, mods Modifiers) (out widgets.TextEditorState) {
 	GetHost().WindowSize = Vec2{800, 600}
 	GetHost().WindowScale = 1
 	in := GetInputState()
@@ -107,9 +107,10 @@ func driveFrameExt(doc *widgets.TextDocument, cfg Config, key KeyCode, text stri
 	*fi = FrameInputData{Key: key, Text: text}
 	RunFrameFn(func() {
 		Container(Attrs(Viewport), func() {
-			TextEditorExt(doc, cfg)
+			out = TextEditorExt(doc, cfg)
 		})
 	})
+	return out
 }
 
 func TestSearchPrompt(t *testing.T) {
@@ -376,5 +377,96 @@ func TestVerticalMoveRendersCaretOnNewline(t *testing.T) {
 	}
 	if got := st.SelectedText(&doc); got != "\n" {
 		t.Fatalf("j selection = %q, want newline", got)
+	}
+}
+
+func TestEngineEditsReportChanged(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("one two\n")
+	cfg := DefaultConfig()
+	st := StateOf(&doc)
+	st.Reset()
+	st.SetSelection(Position{}, Position{Rune: 1})
+	ResetInputSession()
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, 0, "", 0)
+
+	motion := driveFrameExt(&doc, cfg, KeyW, "w", 0)
+	if motion.Changed {
+		t.Fatal("selection-only motion reported a document change")
+	}
+	edit := driveFrameExt(&doc, cfg, KeyD, "d", 0)
+	if !edit.Changed {
+		t.Fatal("engine delete did not report Changed")
+	}
+	if got := doc.Text(); got != "two\n" {
+		t.Fatalf("after d = %q", got)
+	}
+	idle := driveFrameExt(&doc, cfg, 0, "", 0)
+	if idle.Changed {
+		t.Fatal("Changed leaked into the next frame")
+	}
+	undo := driveFrameExt(&doc, cfg, KeyU, "u", 0)
+	if !undo.Changed {
+		t.Fatal("engine undo did not report Changed")
+	}
+	if got := doc.Text(); got != "one two\n" {
+		t.Fatalf("after undo = %q", got)
+	}
+}
+
+func TestInsertTypingStillReportsChanged(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("ab\n")
+	cfg := DefaultConfig()
+	st := StateOf(&doc)
+	st.Reset()
+	st.SetSelection(Position{}, Position{Rune: 1})
+	ResetInputSession()
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, KeyI, "i", 0)
+	if out := driveFrameExt(&doc, cfg, KeyX, "X", 0); !out.Changed {
+		t.Fatal("insert typing did not report Changed")
+	}
+	if got := doc.Text(); got != "Xab\n" {
+		t.Fatalf("after insert = %q", got)
+	}
+}
+
+func TestSyncSelectionAdoptsExternalEdit(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("one two\n")
+	st := StateOf(&doc)
+	st.Reset()
+	st.SetSelection(Position{}, Position{Rune: 1})
+	st.pending = pendingFindChar
+	st.count = 7
+
+	doc.SetSelection(widgets.LinePos{Line: 0, Rune: 4}, widgets.LinePos{Line: 0, Rune: 7})
+	doc.ReplaceSelection("X")
+	if got := doc.Text(); got != "one X\n" {
+		t.Fatalf("external edit = %q", got)
+	}
+
+	st.SyncSelection(&doc)
+	a, h := doc.Selection()
+	want := Selection{Anchor: fromLinePos(a), Head: fromLinePos(h)}
+	if st.Sel != want {
+		t.Fatalf("selection = %+v, want %+v", st.Sel, want)
+	}
+	if st.pending != pendingNone || st.count != 0 {
+		t.Fatalf("pending state not cleared: %v %d", st.pending, st.count)
+	}
+}
+
+func TestStateOfAdoptsDocumentSelection(t *testing.T) {
+	var doc widgets.TextDocument
+	Forget(&doc)
+	doc.SetText("one\ntwo\n")
+	doc.SetSelection(widgets.LinePos{Line: 1, Rune: 1}, widgets.LinePos{Line: 1, Rune: 2})
+	st := StateOf(&doc)
+	if got, want := st.Sel, (Selection{Anchor: Position{Line: 1, Rune: 1}, Head: Position{Line: 1, Rune: 2}}); got != want {
+		t.Fatalf("initial selection = %+v, want %+v", got, want)
 	}
 }

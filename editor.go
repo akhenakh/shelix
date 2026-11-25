@@ -41,6 +41,7 @@ func TextEditorExt(doc *widgets.TextDocument, cfg Config) (out widgets.TextEdito
 
 	ContainerWithKey(editorFrameKey{doc}, Attrs(Grow(1), Expand, Clip, NoAnimate), func() {
 		savedModifiers := GetInputState().Modifiers
+		st.edited = false
 		if st.focused {
 			st.handleFrameInput(doc)
 		}
@@ -94,6 +95,12 @@ func TextEditorExt(doc *widgets.TextDocument, cfg Config) (out widgets.TextEdito
 		// Insert-mode chords may rewrite modifiers to reuse the stock editor's
 		// grouping; restore the frame's real modifier state for other widgets.
 		GetInputState().Modifiers = savedModifiers
+		// Commands run before the stock editor captures its revision, so its
+		// Changed flag would miss engine edits. Report them explicitly.
+		if st.edited {
+			out.Changed = true
+			st.edited = false
+		}
 
 		if out.HasFocus && st.Mode == ModeInsert {
 			a, h := doc.Selection()
@@ -233,6 +240,7 @@ func (s *State) consumeInsertRegister(doc *widgets.TextDocument, stroke string) 
 	}
 	if text, ok := s.Registers[r]; ok && text != "" {
 		doc.ReplaceSelection(text)
+		s.edited = true
 		s.insertPending += text
 	}
 }
@@ -286,6 +294,7 @@ func (s *State) deleteFlatRange(doc *widgets.TextDocument, sn *snapshot, from, t
 	if from == to {
 		return
 	}
+	s.edited = true
 	doc.SetSelection(sn.pos(from).lp(), sn.pos(to).lp())
 	doc.ReplaceSelection("")
 }

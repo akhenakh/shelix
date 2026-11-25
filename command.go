@@ -274,6 +274,7 @@ func (s *State) execute(doc *widgets.TextDocument, cmd Command, count int) {
 			changed = true
 		}
 		if changed {
+			s.edited = true
 			s.adoptDocumentSelection(doc)
 			s.Mode = ModeNormal
 		} else if cmd == CmdRedo {
@@ -846,6 +847,10 @@ func (s *State) selectionLinewise(doc *widgets.TextDocument) bool {
 }
 
 func (s *State) replaceRange(doc *widgets.TextDocument, from, to Position, text string) {
+	if from == to && text == "" {
+		return
+	}
+	s.edited = true
 	doc.SetSelection(from.lp(), to.lp())
 	doc.ReplaceSelection(text)
 }

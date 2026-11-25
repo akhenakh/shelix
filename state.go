@@ -209,6 +209,7 @@ type State struct {
 
 	cfg        Config
 	focused    bool
+	edited     bool
 	lastView   widgets.TextEditorState
 	message    string
 	prompt     prompt
@@ -269,6 +270,8 @@ func StateOf(doc *widgets.TextDocument) *State {
 	if st.keys == nil {
 		st.lastSearchForward = true
 		st.initKeys()
+		a, h := doc.Selection()
+		st.Sel = Selection{Anchor: fromLinePos(a), Head: fromLinePos(h)}
 	}
 	return st
 }
@@ -282,6 +285,19 @@ func (s *State) SetMode(m Mode) { s.Mode = m }
 func (s *State) SetSelection(anchor, head Position) {
 	s.Sel = Selection{Anchor: anchor, Head: head}
 	s.hasGoal = false
+}
+
+// SyncSelection adopts the document's current selection after an edit made
+// outside shelix, such as an LSP code action or an inserted snippet. Pending
+// prefixes and counts are cleared.
+func (s *State) SyncSelection(doc *widgets.TextDocument) {
+	if doc == nil {
+		return
+	}
+	s.adoptDocumentSelection(doc)
+	s.clearPending()
+	s.count = 0
+	s.countGiven = false
 }
 
 // Cursor returns the block-cursor position for the current selection. In
