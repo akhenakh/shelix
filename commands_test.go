@@ -598,3 +598,48 @@ func TestCommandLineGotoLine(t *testing.T) {
 		t.Fatalf(":11 changed mode to %v", st.Mode)
 	}
 }
+
+func TestMatchBracketsMovesToPair(t *testing.T) {
+	doc, st := testState("( hi )")
+	press(st, doc, "m", "m")
+	if got := selected(doc, st); got != ")" {
+		t.Fatalf("mm on ( = %q, want )", got)
+	}
+	press(st, doc, "m", "m")
+	if got := selected(doc, st); got != "(" {
+		t.Fatalf("mm on ) = %q, want (", got)
+	}
+}
+
+func TestMatchBracketsRequiresBracketUnderCursor(t *testing.T) {
+	doc, st := testState("( hi )")
+	st.Sel = Selection{Anchor: Position{Rune: 2}, Head: Position{Rune: 3}}
+	press(st, doc, "m", "m")
+	if got := selected(doc, st); got != "h" {
+		t.Fatalf("mm away from bracket = %q, want unchanged h", got)
+	}
+}
+
+func TestMatchBracketsNested(t *testing.T) {
+	doc, st := testState("f(a[b]c)")
+	st.Sel = Selection{Anchor: Position{Rune: 1}, Head: Position{Rune: 2}}
+	press(st, doc, "m", "m")
+	if got := selected(doc, st); got != ")" {
+		t.Fatalf("nested mm = %q, want )", got)
+	}
+	press(st, doc, "m", "m")
+	if got := selected(doc, st); got != "(" {
+		t.Fatalf("nested mm back = %q, want (", got)
+	}
+}
+
+func TestMatchBracketsExtendsInSelectMode(t *testing.T) {
+	doc, st := testState("( hi )")
+	press(st, doc, "v", "m", "m")
+	if got := selected(doc, st); got != "( hi )" {
+		t.Fatalf("select mm = %q, want ( hi )", got)
+	}
+	if st.Mode != ModeSelect {
+		t.Fatalf("mode = %v, want select", st.Mode)
+	}
+}

@@ -1281,48 +1281,70 @@ func (s *State) incrementInRange(doc *widgets.TextDocument, sn *snapshot, from, 
 func (s *State) matchBrackets(doc *widgets.TextDocument) {
 	sn := s.snapshot(doc)
 	cursor := sn.cursorFlat(s.Sel)
-	for i := cursor; i < sn.len(); i++ {
-		if idx, ok := matchingBracket(sn.runes, i); ok {
-			lo, hi := min(i, idx), max(i, idx)
-			s.Sel = Selection{Anchor: sn.pos(lo), Head: sn.pos(hi + 1)}
-			return
-		}
+	matched, ok := matchingBracket(sn.runes, cursor)
+	if !ok {
+		return
 	}
-	s.message = "no bracket here"
+	if s.extending() {
+		s.Sel = sn.extendSel(s.Sel, matched)
+	} else {
+		s.Sel = sn.pointSel(matched)
+	}
+	s.hasGoal = false
 }
 
+type bracketPair struct {
+	open, close rune
+}
+
+var bracketPairs = []bracketPair{
+	{'(', ')'}, {'{', '}'}, {'[', ']'}, {'<', '>'},
+	{'‘', '’'}, {'“', '”'}, {'«', '»'}, {'「', '」'}, {'（', '）'},
+}
+
+func bracketFor(r rune) (open, close rune, ok bool) {
+	for _, pair := range bracketPairs {
+		if r == pair.open || r == pair.close {
+			return pair.open, pair.close, true
+		}
+	}
+	return 0, 0, false
+}
+
+// matchingBracket mirrors Helix's plaintext bracket matching: the cursor must
+// be on a bracket, nested pairs are counted, and the scan is bounded.
 func matchingBracket(runes []rune, start int) (int, bool) {
 	if start < 0 || start >= len(runes) {
 		return 0, false
 	}
-	pairs := map[rune]rune{')': '(', ']': '[', '}': '{', '>': '<'}
-	rev := map[rune]rune{'(': ')', '[': ']', '{': '}', '<': '>'}
-	ch := runes[start]
-	if _, ok := rev[ch]; ok {
-		depth := 0
-		for i := start; i < len(runes); i++ {
+	open, close, ok := bracketFor(runes[start])
+	if !ok {
+		return 0, false
+	}
+	const maxScan = 10000
+	depth := 0
+	if runes[start] == open {
+		for i := start; i < len(runes) && i < start+maxScan; i++ {
 			switch runes[i] {
-			case ch:
+			case open:
 				depth++
-			case rev[ch]:
+			case close:
 				depth--
 				if depth == 0 {
 					return i, true
 				}
 			}
 		}
+		return 0, false
 	}
-	if _, ok := pairs[ch]; ok {
-		depth := 0
-		for i := start; i >= 0; i-- {
-			switch runes[i] {
-			case ch:
-				depth++
-			case pairs[ch]:
-				depth--
-				if depth == 0 {
-					return i, true
-				}
+	for i := start; i >= 0 && i > start-maxScan; i-- {
+		switch runes[i] {
+		case close:
+			depth++
+		case open:
+			depth--
+			if depth == 0 {
+				return i, true
 			}
 		}
 	}
