@@ -20,6 +20,7 @@ package shelix
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	"go.hasen.dev/shirei"
 	"go.hasen.dev/shirei/widgets"
@@ -283,6 +284,63 @@ func (s *State) SetSelection(anchor, head Position) {
 	s.hasGoal = false
 }
 
+// Cursor returns the block-cursor position for the current selection. In
+// insert mode this is the insertion point; in normal and select modes it is
+// the character under the block cursor (the previous rune for a forward
+// selection).
+func (s *State) Cursor(doc *widgets.TextDocument) Position {
+	a, h := s.Sel.Anchor, s.Sel.Head
+	if !a.Before(h) {
+		return h
+	}
+	if h.Rune > 0 {
+		return Position{Line: h.Line, Rune: h.Rune - 1}
+	}
+	if h.Line > 0 {
+		line := h.Line - 1
+		if doc != nil && line >= doc.LineCount() {
+			line = doc.LineCount() - 1
+		}
+		rune := 0
+		if doc != nil {
+			rune = utf8.RuneCountInString(doc.Line(line))
+		}
+		return Position{Line: line, Rune: rune}
+	}
+	return h
+}
+
+// selectionIsOneChar reports whether the range covers at most one rune,
+// including the single-newline selection made by moving past a line end.
+func (s *State) selectionIsOneChar(doc *widgets.TextDocument) bool {
+	a, h := s.Sel.Anchor, s.Sel.Head
+	if a == h {
+		return true
+	}
+	if h.Before(a) {
+		a, h = h, a
+	}
+	if a.Line == h.Line {
+		return h.Rune-a.Rune <= 1
+	}
+	if h.Line == a.Line+1 && h.Rune == 0 && doc != nil {
+		return a.Rune >= utf8.RuneCountInString(doc.Line(a.Line))
+	}
+	return false
+}
+
+// displaySelection maps the logical Helix selection onto what the Shirei
+// editor should paint. A one-character block cursor becomes a caret at the
+// block position, so moving vertically onto a newline does not paint a
+// selection and leave the caret on the following line.
+func (s *State) displaySelection(doc *widgets.TextDocument) (Position, Position) {
+	if s.Mode == ModeInsert || !s.selectionIsOneChar(doc) {
+		return s.Sel.Anchor, s.Sel.Head
+	}
+	c := s.Cursor(doc)
+	return c, c
+}
+
 // Message returns the last status message.
 func (s *State) Message() string { return s.message }
 
@@ -356,11 +414,15 @@ func (s *State) RegisterCommand(name Command, fn CommandFunc) {
 // the frame; mutate the document or state directly.
 type CommandFunc func(*State, *widgets.TextDocument)
 
-// SelectedText returns the exact text of the current selection.
+// SelectedText returns the exact text of the current selection without
+// leaving the document selection changed.
 func (s *State) SelectedText(doc *widgets.TextDocument) string {
 	if doc == nil {
 		return ""
 	}
+	a, h := doc.Selection()
 	doc.SetSelection(s.Sel.Anchor.lp(), s.Sel.Head.lp())
-	return doc.SelectedText()
+	text := doc.SelectedText()
+	doc.SetSelection(a, h)
+	return text
 }

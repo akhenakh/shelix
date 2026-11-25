@@ -10,7 +10,7 @@ import (
 func (s *State) statusView(doc *widgets.TextDocument, cfg Config) {
 	Container(Attrs(Row, CrossMid, Pad2(3, 8), Gap(10), widgets.UseSurface(widgets.SurfaceToolbar), NoAnimate), func() {
 		Label(s.modeLabel(), FontSize(11), Fonts(Monospace...))
-		p := s.Sel.Head
+		p := s.Cursor(doc)
 		line, col := p.Line+1, p.Rune+1
 		Label(fmt.Sprintf("%d:%d", line, col), FontSize(11), Fonts(Monospace...))
 		if s.count > 0 {

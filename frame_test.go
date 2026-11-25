@@ -351,3 +351,30 @@ func TestInsertKillToLineStartJoinsPreviousLine(t *testing.T) {
 		t.Fatalf("ctrl-u at line start = %q", got)
 	}
 }
+
+func TestVerticalMoveRendersCaretOnNewline(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("abcdef\nxy\nuvwxyz\n")
+	cfg := DefaultConfig()
+	st := StateOf(&doc)
+	st.Reset()
+	st.SetSelection(Position{Line: 0, Rune: 5}, Position{Line: 0, Rune: 6})
+	ResetInputSession()
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, 0, "", 0)
+	driveFrameExt(&doc, cfg, KeyJ, "j", 0)
+
+	// The logical selection is still the newline (as in Helix), but the
+	// rendered caret must sit at the end of the target line, not on the next.
+	cursor := st.Cursor(&doc)
+	if cursor != (Position{Line: 1, Rune: 2}) {
+		t.Fatalf("block cursor = %+v, want 1:2", cursor)
+	}
+	a, h := doc.Selection()
+	if fromLinePos(a) != cursor || fromLinePos(h) != cursor {
+		t.Fatalf("rendered selection = %+v..%+v, want caret at %+v", a, h, cursor)
+	}
+	if got := st.SelectedText(&doc); got != "\n" {
+		t.Fatalf("j selection = %q, want newline", got)
+	}
+}

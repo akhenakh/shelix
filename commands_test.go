@@ -643,3 +643,59 @@ func TestMatchBracketsExtendsInSelectMode(t *testing.T) {
 		t.Fatalf("mode = %v, want select", st.Mode)
 	}
 }
+
+func TestCursorPositions(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("abcdef\nxy\nuvwxyz\n")
+	cases := []struct {
+		name string
+		sel  Selection
+		want Position
+	}{
+		{"forward one", Selection{Anchor: Position{Line: 0, Rune: 2}, Head: Position{Line: 0, Rune: 3}}, Position{Line: 0, Rune: 2}},
+		{"backward one", Selection{Anchor: Position{Line: 0, Rune: 3}, Head: Position{Line: 0, Rune: 2}}, Position{Line: 0, Rune: 2}},
+		{"multi", Selection{Anchor: Position{Line: 0, Rune: 1}, Head: Position{Line: 0, Rune: 4}}, Position{Line: 0, Rune: 3}},
+		{"newline forward", Selection{Anchor: Position{Line: 0, Rune: 6}, Head: Position{Line: 1, Rune: 0}}, Position{Line: 0, Rune: 6}},
+		{"newline backward", Selection{Anchor: Position{Line: 1, Rune: 0}, Head: Position{Line: 0, Rune: 6}}, Position{Line: 0, Rune: 6}},
+		{"point", Selection{Anchor: Position{Line: 1, Rune: 1}, Head: Position{Line: 1, Rune: 1}}, Position{Line: 1, Rune: 1}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := &State{Sel: tc.sel}
+			if got := st.Cursor(&doc); got != tc.want {
+				t.Fatalf("Cursor = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDisplaySelectionCollapsesOneChar(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("abcdef\nxy\n")
+	one := &State{Sel: Selection{
+		Anchor: Position{Line: 0, Rune: 5},
+		Head:   Position{Line: 0, Rune: 6},
+	}}
+	a, h := one.displaySelection(&doc)
+	if a != (Position{Line: 0, Rune: 5}) || h != a {
+		t.Fatalf("one-char display = %+v..%+v", a, h)
+	}
+
+	newline := &State{Sel: Selection{
+		Anchor: Position{Line: 0, Rune: 6},
+		Head:   Position{Line: 1, Rune: 0},
+	}}
+	a, h = newline.displaySelection(&doc)
+	if a != (Position{Line: 0, Rune: 6}) || h != a {
+		t.Fatalf("newline display = %+v..%+v", a, h)
+	}
+
+	multi := &State{Sel: Selection{
+		Anchor: Position{Line: 0, Rune: 1},
+		Head:   Position{Line: 0, Rune: 4},
+	}}
+	a, h = multi.displaySelection(&doc)
+	if a != multi.Sel.Anchor || h != multi.Sel.Head {
+		t.Fatalf("multi display = %+v..%+v", a, h)
+	}
+}

@@ -81,10 +81,11 @@ inside an insert session.
 
 Shirei selections are `anchor..cursor` insertion-point ranges. `shelix` keeps
 Helix's gap-indexed selection (`Anchor`, `Head`) and maps it onto the document
-each frame. A normal-mode cursor is therefore rendered as a one-character
-selection, and a multi-line selection includes the newline when it reaches the
-next line. Insert mode collapses to a real Shirei caret so the stock editor can
-handle typing and IME.
+each frame. Multi-character selections become painted ranges; a one-character
+Helix block cursor becomes a zero-width Shirei caret at the block position, so
+moving onto a newline does not paint a selection block or leave the caret on
+the following line. Insert mode also uses a real Shirei caret so the stock
+editor can handle typing and IME.
 
 ## Configuration
 

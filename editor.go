@@ -73,10 +73,10 @@ func TextEditorExt(doc *widgets.TextDocument, cfg Config) (out widgets.TextEdito
 			}
 		}
 		if st.Mode != ModeInsert {
+			wantAnchor, wantHead := st.displaySelection(doc)
 			a, h := doc.Selection()
-			pa, ph := fromLinePos(a), fromLinePos(h)
-			if pa != st.Sel.Anchor || ph != st.Sel.Head {
-				doc.SetSelection(st.Sel.Anchor.lp(), st.Sel.Head.lp())
+			if fromLinePos(a) != wantAnchor || fromLinePos(h) != wantHead {
+				doc.SetSelection(wantAnchor.lp(), wantHead.lp())
 			}
 		}
 		if st.scrollRequest != nil {
