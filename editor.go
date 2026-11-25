@@ -40,6 +40,7 @@ func TextEditorExt(doc *widgets.TextDocument, cfg Config) (out widgets.TextEdito
 	}
 
 	ContainerWithKey(editorFrameKey{doc}, Attrs(Grow(1), Expand, Clip, NoAnimate), func() {
+		savedModifiers := GetInputState().Modifiers
 		if st.focused {
 			st.handleFrameInput(doc)
 		}
@@ -90,6 +91,9 @@ func TextEditorExt(doc *widgets.TextDocument, cfg Config) (out widgets.TextEdito
 				out = widgets.TextEditorExt(doc, attrs)
 			}
 		})
+		// Insert-mode chords may rewrite modifiers to reuse the stock editor's
+		// grouping; restore the frame's real modifier state for other widgets.
+		GetInputState().Modifiers = savedModifiers
 
 		if out.HasFocus && st.Mode == ModeInsert {
 			a, h := doc.Selection()
@@ -163,6 +167,9 @@ func (s *State) handleFrameInput(doc *widgets.TextDocument) {
 			s.pending = pendingInsertRegister
 			return
 		}
+		if s.insertEdit(doc, input, mods) {
+			return
+		}
 		if input.Key == KeyEnter {
 			s.insertPending += "\n"
 		}
@@ -228,6 +235,95 @@ func (s *State) consumeInsertRegister(doc *widgets.TextDocument, stroke string) 
 		doc.ReplaceSelection(text)
 		s.insertPending += text
 	}
+}
+
+// insertEdit implements the Helix insert-mode editing chords. Chords that
+// match an action the stock editor already performs are rewritten so typing
+// and deletion share the same undo grouping; the line kills are applied here.
+// It reports whether the input was consumed.
+func (s *State) insertEdit(doc *widgets.TextDocument, input *FrameInputData, mods Modifiers) bool {
+	switch {
+	case input.Key == KeyK && mods == ModCtrl:
+		s.killToLineEnd(doc)
+		return true
+	case input.Key == KeyU && mods == ModCtrl:
+		s.killToLineStart(doc)
+		return true
+	case input.Key == KeyX && mods == ModCtrl:
+		s.message = "completion is not available"
+		return true
+	case (input.Key == KeyH && mods == ModCtrl) ||
+		(input.Key == KeyDeleteBackward && (mods == ModShift || mods == ModCtrl)):
+		input.Key = KeyDeleteBackward
+		GetInputState().Modifiers = 0
+	case (input.Key == KeyD && mods == ModCtrl) ||
+		(input.Key == KeyDeleteForward && mods == ModCtrl):
+		input.Key = KeyDeleteForward
+		GetInputState().Modifiers = 0
+	case (input.Key == KeyJ && mods == ModCtrl) ||
+		(input.Key == KeyEnter && mods == ModCtrl):
+		input.Key = KeyEnter
+		GetInputState().Modifiers = 0
+	case input.Key == KeyW && mods == ModCtrl:
+		input.Key = KeyDeleteBackward
+		GetInputState().Modifiers = ModAlt
+	case input.Key == KeyD && mods == ModAlt:
+		input.Key = KeyDeleteForward
+		GetInputState().Modifiers = ModAlt
+	}
+	return false
+}
+
+func (s *State) insertCursor(doc *widgets.TextDocument) (*snapshot, int) {
+	sn := newSnapshot(doc)
+	_, cursor := doc.Selection()
+	return sn, sn.flat(fromLinePos(cursor))
+}
+
+func (s *State) deleteFlatRange(doc *widgets.TextDocument, sn *snapshot, from, to int) {
+	from = min(max(0, from), sn.len())
+	to = min(max(from, to), sn.len())
+	if from == to {
+		return
+	}
+	doc.SetSelection(sn.pos(from).lp(), sn.pos(to).lp())
+	doc.ReplaceSelection("")
+}
+
+// killToLineEnd deletes from the caret to the end of the line, or joins the
+// next line when the caret already sits on the newline.
+func (s *State) killToLineEnd(doc *widgets.TextDocument) {
+	sn, cursor := s.insertCursor(doc)
+	line := sn.lineOf(cursor)
+	lineEnd := sn.lineEndFlat(line)
+	if cursor == lineEnd {
+		if line+1 < sn.lineCount() {
+			s.deleteFlatRange(doc, sn, lineEnd, lineEnd+1)
+		}
+		return
+	}
+	s.deleteFlatRange(doc, sn, cursor, lineEnd)
+}
+
+// killToLineStart deletes back to the first non-whitespace character, or to
+// the line start when the caret is already at or before it. At a line start it
+// joins the previous line.
+func (s *State) killToLineStart(doc *widgets.TextDocument) {
+	sn, cursor := s.insertCursor(doc)
+	line := sn.lineOf(cursor)
+	lineStart := sn.lineStartFlat(line)
+	if cursor == lineStart {
+		if line > 0 {
+			s.deleteFlatRange(doc, sn, sn.lineEndFlat(line-1), cursor)
+		}
+		return
+	}
+	firstNonWhitespace := sn.firstNonWhitespaceFlat(line)
+	if firstNonWhitespace < cursor {
+		s.deleteFlatRange(doc, sn, firstNonWhitespace, cursor)
+		return
+	}
+	s.deleteFlatRange(doc, sn, lineStart, cursor)
 }
 
 func (s *State) applyClipboard(doc *widgets.TextDocument, text string) {

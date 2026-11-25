@@ -187,3 +187,167 @@ func TestSpaceHandler(t *testing.T) {
 		t.Fatalf("mode after space command = %v", state.Mode)
 	}
 }
+
+func enterInsertAt(t *testing.T, doc *widgets.TextDocument, cfg Config, pos int) *State {
+	t.Helper()
+	st := StateOf(doc)
+	st.Reset()
+	sn := newSnapshot(doc)
+	p := sn.pos(pos)
+	st.SetSelection(p, p)
+	ResetInputSession()
+	driveFrameExt(doc, cfg, 0, "", 0)
+	driveFrameExt(doc, cfg, 0, "", 0)
+	driveFrameExt(doc, cfg, KeyI, "i", 0)
+	if st.Mode != ModeInsert {
+		t.Fatalf("not in insert mode: %v", st.Mode)
+	}
+	return st
+}
+
+func TestInsertKillToLineEnd(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("hello world\n")
+	cfg := DefaultConfig()
+	enterInsertAt(t, &doc, cfg, 5)
+	driveFrameExt(&doc, cfg, KeyK, "", ModCtrl)
+	if got := doc.Text(); got != "hello\n" {
+		t.Fatalf("ctrl-k = %q", got)
+	}
+}
+
+func TestInsertKillToLineEndJoinsNextLine(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("one\ntwo\n")
+	cfg := DefaultConfig()
+	st := enterInsertAt(t, &doc, cfg, 3) // on the newline
+	_ = st
+	driveFrameExt(&doc, cfg, KeyK, "", ModCtrl)
+	if got := doc.Text(); got != "onetwo\n" {
+		t.Fatalf("ctrl-k at EOL = %q", got)
+	}
+}
+
+func TestInsertKillToLineStart(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("hello world\n")
+	cfg := DefaultConfig()
+	enterInsertAt(t, &doc, cfg, 5)
+	driveFrameExt(&doc, cfg, KeyU, "", ModCtrl)
+	if got := doc.Text(); got != " world\n" {
+		t.Fatalf("ctrl-u = %q", got)
+	}
+}
+
+func TestInsertDeletePreviousWord(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("hello world\n")
+	cfg := DefaultConfig()
+	enterInsertAt(t, &doc, cfg, 11)
+	driveFrameExt(&doc, cfg, KeyW, "", ModCtrl)
+	if got := doc.Text(); got != "hello \n" {
+		t.Fatalf("ctrl-w = %q", got)
+	}
+}
+
+func TestInsertDeleteNextWord(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("hello world\n")
+	cfg := DefaultConfig()
+	enterInsertAt(t, &doc, cfg, 6)
+	driveFrameExt(&doc, cfg, KeyD, "", ModAlt)
+	if got := doc.Text(); got != "hello \n" {
+		t.Fatalf("alt-d = %q", got)
+	}
+}
+
+func TestInsertDeletePreviousChar(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("hello\n")
+	cfg := DefaultConfig()
+	enterInsertAt(t, &doc, cfg, 5)
+	driveFrameExt(&doc, cfg, KeyH, "", ModCtrl)
+	if got := doc.Text(); got != "hell\n" {
+		t.Fatalf("ctrl-h = %q", got)
+	}
+}
+
+func TestInsertDeleteNextChar(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("hello\n")
+	cfg := DefaultConfig()
+	enterInsertAt(t, &doc, cfg, 0)
+	driveFrameExt(&doc, cfg, KeyD, "", ModCtrl)
+	if got := doc.Text(); got != "ello\n" {
+		t.Fatalf("ctrl-d = %q", got)
+	}
+}
+
+func TestInsertCtrlJNewline(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("ab\n")
+	cfg := DefaultConfig()
+	enterInsertAt(t, &doc, cfg, 1)
+	driveFrameExt(&doc, cfg, KeyJ, "", ModCtrl)
+	if got := doc.Text(); got != "a\nb\n" {
+		t.Fatalf("ctrl-j = %q", got)
+	}
+}
+
+func TestInsertCompletionReportsUnavailable(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("hello\n")
+	cfg := DefaultConfig()
+	st := enterInsertAt(t, &doc, cfg, 5)
+	driveFrameExt(&doc, cfg, KeyX, "", ModCtrl)
+	if got := doc.Text(); got != "hello\n" {
+		t.Fatalf("ctrl-x changed text: %q", got)
+	}
+	if st.Message() == "" {
+		t.Fatal("ctrl-x did not report a message")
+	}
+}
+
+func TestInsertStockEditingChords(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+		pos  int
+		key  KeyCode
+		mods Modifiers
+		want string
+	}{
+		{"backspace", "hello\n", 5, KeyDeleteBackward, 0, "hell\n"},
+		{"shift-backspace", "hello\n", 5, KeyDeleteBackward, ModShift, "hell\n"},
+		{"alt-backspace", "hello world\n", 11, KeyDeleteBackward, ModAlt, "hello \n"},
+		{"delete", "hello\n", 0, KeyDeleteForward, 0, "ello\n"},
+		{"alt-delete", "hello world\n", 6, KeyDeleteForward, ModAlt, "hello \n"},
+		{"enter", "ab\n", 1, KeyEnter, 0, "a\nb\n"},
+		{"ctrl-h-as-backspace", "hello\n", 5, KeyDeleteBackward, ModCtrl, "hell\n"},
+		{"ctrl-d-as-delete", "hello\n", 0, KeyDeleteForward, ModCtrl, "ello\n"},
+		{"ctrl-j-as-enter", "ab\n", 1, KeyEnter, ModCtrl, "a\nb\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var doc widgets.TextDocument
+			doc.SetText(tc.text)
+			cfg := DefaultConfig()
+			enterInsertAt(t, &doc, cfg, tc.pos)
+			driveFrameExt(&doc, cfg, tc.key, "", tc.mods)
+			if got := doc.Text(); got != tc.want {
+				t.Fatalf("%s = %q, want %q", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestInsertKillToLineStartJoinsPreviousLine(t *testing.T) {
+	var doc widgets.TextDocument
+	doc.SetText("one\ntwo\n")
+	cfg := DefaultConfig()
+	enterInsertAt(t, &doc, cfg, 4) // start of the second line
+	driveFrameExt(&doc, cfg, KeyU, "", ModCtrl)
+	if got := doc.Text(); got != "onetwo\n" {
+		t.Fatalf("ctrl-u at line start = %q", got)
+	}
+}

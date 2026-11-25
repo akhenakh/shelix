@@ -42,6 +42,9 @@ func main() {
   (with a count), `f F t T` and `Alt-.`, page and half-page movement.
 - `i a I A o O`, `r R`, case switching (`~`, the backtick key, `Alt-backtick`),
   `.` repeat insert.
+- Insert-mode editing: `Ctrl-k`/`Ctrl-u` line kills, `Ctrl-w`/`Alt-Backspace`
+  and `Alt-d`/`Alt-Delete` word kills, `Ctrl-h`/`Ctrl-d` character deletes,
+  `Ctrl-j` newline, `Ctrl-r` register insertion, `Ctrl-s` undo checkpoint.
 - `x X Alt-x`, `%`, `;`, `Alt-;`, `v`, line joining, trimming and indentation.
 - `d c y p P`, `>` `<`, `J Alt-J`, `Ctrl-a`/`Ctrl-x` increment.
 - `/ ? n N *`, `s`, `S`, `K Alt-K`.
@@ -52,10 +55,13 @@ func main() {
   `Space p`), `:<line>` jumps, and `:` commands including `:w`, `:q`, `:q!`,
   `:wq` and `:x` with app-provided handlers.
 
-Insert mode typing, deletion, IME and arrow keys are delegated to Shirei's
-`widgets.TextEditor`; shelix intercepts Escape, `Ctrl-s` (undo checkpoint) and
-`Ctrl-r` (insert register). Custom bindings for insert mode therefore do not
-apply.
+Insert mode typing, IME, paste, arrows, Backspace/Delete and Enter are
+delegated to Shirei's `widgets.TextEditor` for correct undo grouping and IME
+handling. shelix maps the remaining Helix insert chords: `Ctrl-k` and `Ctrl-u`
+line kills, `Ctrl-w`/`Alt-Backspace` and `Alt-d`/`Alt-Delete` word kills,
+`Ctrl-h` and `Ctrl-d` character deletes, `Ctrl-j` newline, `Ctrl-r` register
+insertion and `Ctrl-s` undo checkpoint. `Ctrl-x` reports that completion is
+unavailable. Custom bindings for insert mode do not apply.
 
 Not implemented, because the single-selection `widgets.TextDocument` and a
 plain-text editor cannot express them:
@@ -67,7 +73,9 @@ plain-text editor cannot express them:
   keys are forwarded to an app callback so those features can be wired in.
 
 Commands that need a missing capability usually report a status message;
-single-selection no-ops stay quiet.
+single-selection no-ops stay quiet. The insert-mode line kills (`Ctrl-k`,
+`Ctrl-u`) go through the document API and therefore form their own undo group
+inside an insert session.
 
 ## Selection model
 
