@@ -66,7 +66,8 @@ unavailable. Custom bindings for insert mode do not apply.
 Not implemented, because the single-selection `widgets.TextDocument` and a
 plain-text editor cannot express them:
 
-- Multiple cursors and selection splitting/merging/rotation.
+- Multiple cursors and selection splitting/merging/rotation (see
+  [Multiple cursors](#multiple-cursors)).
 - LSP and tree-sitter features: goto definition/reference, syntax expansion,
   diagnostics, symbol pickers, formatting.
 - Pickers, file browser, command palette, macros and shell pipes. Space-mode
@@ -86,6 +87,21 @@ Helix block cursor becomes a zero-width Shirei caret at the block position, so
 moving onto a newline does not paint a selection block or leave the caret on
 the following line. Insert mode also uses a real Shirei caret so the stock
 editor can handle typing and IME.
+
+### Multiple cursors
+
+Helix can turn every regex match into a cursor with `%` followed by `s`.
+Shirei's editor model cannot express that: `widgets.TextDocument` stores one
+anchor/cursor pair, `widgets.TextEditor` paints one selection and one caret,
+and there is no per-cursor decoration hook. `LineSpans` can paint secondary
+ranges, but only the primary selection would have a real caret, reveal, IME
+and LSP position; undo would also split into one step per edited selection.
+
+shelix therefore stays single-selection. `s`/`S` keep the first regex match,
+`Alt-s` keeps the first line, `K`/`Alt-K` filter the one selection, and
+merge/rotate/align commands are no-ops. Faithful multi-cursor support needs
+multiple selections and carets in Shirei's document/editor API, not just a
+shelix keymap change.
 
 ## Configuration
 
